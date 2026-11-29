@@ -21,6 +21,22 @@ resource "unifi_network" "vlan" {
   # mDNS so Office phones can discover the TV for casting.
   multicast_dns = contains(["office", "tv"], each.key)
 
+  # IPv6: a /64 from the WAN's delegated prefix, addresses via SLAAC. The
+  # gateway numbers the /64s itself (it ignored VLAN-based prefix IDs).
+  ipv6 = {
+    interface_type            = "pd"
+    client_address_assignment = "slaac"
+    pd = {
+      interface             = "wan" # interface name, not the WAN network id
+      auto_prefixid_enabled = true
+      start                 = "::2"
+      stop                  = "::7d1"
+    }
+    ra = {
+      enabled = true
+    }
+  }
+
   dhcp_server = {
     enabled = true
     start   = cidrhost(each.value.subnet, 6)

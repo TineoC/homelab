@@ -52,6 +52,7 @@ resource "unifi_firewall_policy" "zone" {
   name                 = title(replace(each.key, "_", " "))
   action               = each.value.action
   protocol             = "all"
+  ip_version           = "BOTH" # IPv4-only blocks would leak over IPv6
   create_allow_respond = each.value.action == "ALLOW"
   logging              = each.value.action == "BLOCK"
 
@@ -75,6 +76,7 @@ resource "unifi_firewall_policy" "gateway_allow" {
   name                 = "Allow ${title(each.key)} to gateway services"
   action               = "ALLOW"
   protocol             = "tcp_udp"
+  ip_version           = "BOTH"
   create_allow_respond = false # gateway zone rejects auto respond rules
 
   source = {
@@ -86,19 +88,41 @@ resource "unifi_firewall_policy" "gateway_allow" {
     zone_id            = data.unifi_firewall_zone.gateway.id
     matching_target    = "ANY"
     port_matching_type = "SPECIFIC"
-    port               = "53,67,123"
+    port               = "53,67,123,547" # DNS, DHCP, NTP, DHCPv6
+  }
+}
+
+# ICMPv6 to the gateway: router/neighbor discovery. Without it SLAAC breaks.
+resource "unifi_firewall_policy" "gateway_icmpv6" {
+  for_each = toset(["tv", "homelab"])
+
+  name                 = "Allow ${title(each.key)} ICMPv6 to gateway"
+  action               = "ALLOW"
+  protocol             = "icmpv6"
+  ip_version           = "IPV6"
+  create_allow_respond = false
+
+  source = {
+    zone_id         = local.zone[each.key]
+    matching_target = "ANY"
+  }
+
+  destination = {
+    zone_id         = data.unifi_firewall_zone.gateway.id
+    matching_target = "ANY"
   }
 }
 
 # Created after the allows so the controller indexes them first.
 resource "unifi_firewall_policy" "gateway_block" {
   for_each   = toset(["tv", "homelab"])
-  depends_on = [unifi_firewall_policy.gateway_allow]
+  depends_on = [unifi_firewall_policy.gateway_allow, unifi_firewall_policy.gateway_icmpv6]
 
-  name     = "Block ${title(each.key)} to gateway"
-  action   = "BLOCK"
-  protocol = "all"
-  logging  = true
+  name       = "Block ${title(each.key)} to gateway"
+  action     = "BLOCK"
+  protocol   = "all"
+  ip_version = "BOTH"
+  logging    = true
 
   source = {
     zone_id         = local.zone[each.key]

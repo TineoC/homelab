@@ -5,6 +5,13 @@ Declarative config for the UniFi OS gateway at `192.168.1.1`, using the
 
 ## Network layout
 
+IPv6: the WAN (`wan.tf`) gets a prefix from Verizon Fios through DHCPv6 prefix
+delegation (currently `2600:4041:44c0:cf00::/56`). Each VLAN gets its own
+/64 by SLAAC: Office `cf00`, TV `cf01`, Guest `cf02`, Homelab `cf03`. The
+gateway picks the numbers. Default stays IPv4-only. Every firewall policy
+matches IPv4 and IPv6 (`ip_version = "BOTH"`). TV and Homelab may also send
+ICMPv6 to the gateway, which router discovery needs.
+
 | VLAN | Network | Subnet | WiFi | Zone | Access |
 |---|---|---|---|---|---|
 | 1 | Default | 192.168.1.0/24 | none | Internal | Infrastructure (gateway, wired switch, K8s nodes). Managed in the UI. |
@@ -22,7 +29,7 @@ UDR7 ports 2 and 3 are unused and pinned to Guest: the gateway ignores
 `forward = "disabled"`, so they cannot be switched off.
 
 Files: `networks.tf` (VLANs), `wlans.tf` (SSIDs), `firewall.tf` (zones and
-policies), `vpn.tf` (adopted WireGuard server).
+policies), `vpn.tf` (adopted WireGuard server), `wan.tf` (adopted primary WAN, IPv6).
 
 WiFi passwords: `secrets.sops.yaml` is the source of truth; copies for sharing
 are in Bitwarden as `WiFi <SSID>`. To rotate one, `sops set` the new value and
@@ -45,13 +52,21 @@ sops edit secrets.sops.yaml                                               # add/
 ```
 
 Linux laptop with Surfshark: "Allow LAN" only exempts the subnet the laptop is
-on, so from Office the gateway (`192.168.1.1`) and other VLANs go into the VPN
-tunnel. Keep them out with routing rules on the connection:
+on. From Office, the gateway (`192.168.1.1`) and other VLANs would go into the VPN
+tunnel. Surfshark also captures all IPv6 in a dummy interface (leak protection),
+so native IPv6 to home subnets and to R2 fails. These rules keep that traffic
+outside the tunnel. `fe80::9041:b2ff:fe8a:c07c` is the gateway's link-local
+address on Office:
 
 ```sh
-nmcli con modify Tineo-Office ipv4.routing-rules \
-  "priority 100 to 192.168.1.0/24 table 254, priority 101 to 10.0.0.0/16 table 254"
+nmcli con modify Tineo-Office \
+  ipv4.routing-rules "priority 100 to 192.168.1.0/24 table 254, priority 101 to 10.0.0.0/16 table 254" \
+  ipv6.routes "::/0 fe80::9041:b2ff:fe8a:c07c table=100" \
+  ipv6.routing-rules "priority 100 to 2600:4041:44c0:cf00::/56 table 100, priority 101 to 2606:4700:2ff9::/48 table 100, priority 102 to 2606:4700:113::/48 table 100"
 ```
+
+The `/56` is Verizon's delegated prefix, and the two `2606:4700` ranges are the
+R2 endpoint's addresses. If either changes, update the rule.
 
 The RADIUS server itself was enabled once through the API
 (`set/setting/radius`, `enabled: true`, secret of the `Default` RADIUS profile):
@@ -87,9 +102,8 @@ tier (10 GB-month storage, 1M Class A and 10M Class B operations a month). State
 is about 60 KB and each plan/apply makes a handful of requests. Keep it on
 Standard: Infrequent Access has no free tier and charges for retrieval.
 
-Surfshark: the R2 endpoint fails the TLS handshake over Surfshark's IPv6
-tunnel. If `tofu init`/`plan` fails with `tls: handshake failure`, retry.
-OpenTofu then usually connects over IPv4.
+Surfshark: see "Linux laptop with Surfshark" above. Without the IPv6 rules, the
+R2 endpoint fails with `tls: handshake failure`.
 
 The age private key is stored in Bitwarden as the secure note `homelab-age-key`.
 
