@@ -21,3 +21,10 @@ kubeconfig
 *.pem
 *.key
 id_rsa*
+
+# OpenTofu (state lives encrypted in Cloudflare R2; see network/unifi/README.md)
+.terraform/
+*.tfstate
+*.tfplan
+*.tfstate.*backup
+*.tfstate.backup
