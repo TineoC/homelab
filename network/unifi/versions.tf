@@ -8,10 +8,26 @@ terraform {
     }
   }
 
-  # State is AES-GCM encrypted and committed to git, so any device with the age
-  # key can run plan/apply. The passphrase comes from secrets.sops.yaml.
-  # ponytail: git-committed state has no locking; move to an S3/HTTP backend if
-  # more than one person or CI ever applies.
+  # State lives in a private Cloudflare R2 bucket, locked with a lockfile and
+  # AES-GCM encrypted client-side, so R2 only ever sees ciphertext. R2 keys
+  # (AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY) and the passphrase come from
+  # secrets.sops.yaml.
+  backend "s3" {
+    bucket = "homelab-tfstate"
+    key    = "network/unifi/terraform.tfstate"
+    region = "auto"
+    endpoints = {
+      s3 = "https://6351819462b1373a70d183cc33b437b7.r2.cloudflarestorage.com"
+    }
+    use_lockfile                = true
+    use_path_style              = true
+    skip_credentials_validation = true
+    skip_region_validation      = true
+    skip_requesting_account_id  = true
+    skip_metadata_api_check     = true
+    skip_s3_checksum            = true
+  }
+
   encryption {
     key_provider "pbkdf2" "state" {
       passphrase = var.state_passphrase

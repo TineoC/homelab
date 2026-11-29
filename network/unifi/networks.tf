@@ -1,4 +1,5 @@
-# VLAN plan. Default LAN (192.168.1.0/24, untagged) lives in existing.tf.
+# VLAN plan. Default LAN (192.168.1.0/24, untagged) is managed in the UniFi UI:
+# the provider cannot round-trip its DHCP settings.
 locals {
   vlans = {
     office  = { name = "Office", vlan = 10, subnet = "10.0.10.1/24" }
@@ -17,8 +18,8 @@ resource "unifi_network" "vlan" {
   # purpose left unset: guest is made a guest network by joining the Hotspot
   # zone (firewall.tf); setting it here fails on zone-based-firewall consoles.
 
-  # mDNS on TV so phones on Default can discover the TV for casting.
-  multicast_dns = each.key == "tv"
+  # mDNS so Office phones can discover the TV for casting.
+  multicast_dns = contains(["office", "tv"], each.key)
 
   dhcp_server = {
     enabled = true

@@ -7,23 +7,55 @@ Declarative config for the UniFi OS gateway at `192.168.1.1`, using the
 
 | VLAN | Network | Subnet | WiFi | Zone | Access |
 |---|---|---|---|---|---|
-| 1 | Default | 192.168.1.0/24 | Internet Tineo | Internal | Trusted devices. Managed in the UI. |
-| 10 | Office | 10.0.10.0/24 | Tineo-Office (WPA3) | Office | Internet only. No access to/from Internal, TV, Homelab. |
-| 20 | TV | 10.0.20.0/24 | Tineo-TV (2.4/5 GHz) | TV | Internet. Internal can reach it (casting, mDNS on); it can't reach Internal or Homelab. |
-| 30 | Guest | 10.0.30.0/24 | Tineo-Guest | Hotspot | Internet only, client isolation. |
-| 40 | Homelab | 10.0.40.0/24 | none | Homelab | Internal can manage it; it can't reach Internal. K8s nodes still on Default. |
+| 1 | Default | 192.168.1.0/24 | none | Internal | Infrastructure (gateway, wired switch, K8s nodes). Managed in the UI. |
+| 10 | Office | 10.0.10.0/24 | Tineo-Office (WPA3-Enterprise) | Office | Trusted Wi-Fi for laptops and phones. Reaches Internal, TV, Homelab and the gateway; nothing reaches it. |
+| 20 | TV | 10.0.20.0/24 | none | TV | Internet. Internal and Office can reach it (mDNS on); it can't reach Internal, Office, Homelab or the gateway (DNS/DHCP/NTP only). |
+| 30 | Guest | 10.0.30.0/24 | Tineo-Guest | Hotspot | Internet only, client isolation, 50/20 Mbps. UDR7 ports 2-3 too. |
+| 40 | Homelab | 10.0.40.0/24 | none | Homelab | Internal and Office can manage it; it can't reach Internal, Office or the gateway (DNS/DHCP/NTP only). K8s nodes still on Default. |
 | VPN | One-Click VPN | 192.168.10.0/24 | WireGuard :51820 | Vpn | Remote access. Clients added in the UI. |
 
 The living room TV is wired via an unmanaged switch on router port 1, so it stays
 on Default: retagging port 1 would cut off the switch. Use Tineo-TV, or a managed
 switch port on VLAN 20, to isolate it.
 
+UDR7 ports 2 and 3 are unused and pinned to Guest: the gateway ignores
+`forward = "disabled"`, so they cannot be switched off.
+
 Files: `networks.tf` (VLANs), `wlans.tf` (SSIDs), `firewall.tf` (zones and
-policies), `vpn.tf` (adopted WireGuard server), `existing.tf` (adopted main WLAN).
+policies), `vpn.tf` (adopted WireGuard server).
 
 WiFi passwords: `secrets.sops.yaml` is the source of truth; copies for sharing
 are in Bitwarden as `WiFi <SSID>`. To rotate one, `sops set` the new value and
 bump `passphrase_wo_version` in `wlans.tf`.
+
+### Tineo-Office (RADIUS)
+
+Tineo-Office is WPA3-Enterprise against the gateway's built-in RADIUS server.
+Each device has its own user in `TF_VAR_radius_passwords` (a JSON map of
+name to password). Connect with EAP method PEAP, phase 2 MSCHAPv2, the device's
+user name and password, and CA certificate "Do not validate" (the gateway uses
+a self-signed cert).
+
+- Add a device: add a key to the map, then `tofu apply`.
+- Revoke a device: remove its key, then `tofu apply`.
+
+```sh
+sops -d --extract '["TF_VAR_radius_passwords"]' secrets.sops.yaml | jq .  # read
+sops edit secrets.sops.yaml                                               # add/remove
+```
+
+Linux laptop with Surfshark: "Allow LAN" only exempts the subnet the laptop is
+on, so from Office the gateway (`192.168.1.1`) and other VLANs go into the VPN
+tunnel. Keep them out with routing rules on the connection:
+
+```sh
+nmcli con modify Tineo-Office ipv4.routing-rules \
+  "priority 100 to 192.168.1.0/24 table 254, priority 101 to 10.0.0.0/16 table 254"
+```
+
+The RADIUS server itself was enabled once through the API
+(`set/setting/radius`, `enabled: true`, secret of the `Default` RADIUS profile):
+the provider has no `enabled` field for it.
 
 ### VPN clients
 
@@ -38,7 +70,26 @@ rotates it.
 and holds:
 
 - `UNIFI_API_KEY`: Network app > Settings > Control Plane > Integrations.
-- `TF_VAR_state_passphrase`: encrypts `terraform.tfstate`, which is committed.
+- `TF_VAR_state_passphrase`: encrypts the state client-side (AES-GCM).
+- `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`: R2 S3 credentials. The
+  Cloudflare API token "homelab-tfstate (OpenTofu state, bucket-scoped)" can only
+  read and write objects in the `homelab-tfstate` bucket. The secret key is the
+  SHA-256 of the token value.
+
+## State
+
+State is stored at `network/unifi/terraform.tfstate` in the private Cloudflare R2
+bucket `homelab-tfstate`, with `use_lockfile` locking. It is encrypted before
+upload, so R2 only holds ciphertext. The r2.dev public URL is off.
+
+Cost: the bucket uses the Standard storage class, so it stays inside the R2 free
+tier (10 GB-month storage, 1M Class A and 10M Class B operations a month). State
+is about 60 KB and each plan/apply makes a handful of requests. Keep it on
+Standard: Infrequent Access has no free tier and charges for retrieval.
+
+Surfshark: the R2 endpoint fails the TLS handshake over Surfshark's IPv6
+tunnel. If `tofu init`/`plan` fails with `tls: handshake failure`, retry.
+OpenTofu then usually connects over IPv4.
 
 The age private key is stored in Bitwarden as the secure note `homelab-age-key`.
 
@@ -64,5 +115,4 @@ cd network/unifi
 sops exec-env secrets.sops.yaml 'tofu init'
 sops exec-env secrets.sops.yaml 'tofu plan'
 sops exec-env secrets.sops.yaml 'tofu apply'
-git add terraform.tfstate && git commit
 ```
