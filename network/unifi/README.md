@@ -14,6 +14,10 @@ Declarative config for the UniFi OS gateway at `192.168.1.1`, using the
 | 40 | Homelab | 10.0.40.0/24 | none | Homelab | Internal can manage it; it can't reach Internal. K8s nodes still on Default. |
 | VPN | One-Click VPN | 192.168.10.0/24 | WireGuard :51820 | Vpn | Remote access. Clients added in the UI. |
 
+The living room TV is wired via an unmanaged switch on router port 1, so it stays
+on Default: retagging port 1 would cut off the switch. Use Tineo-TV, or a managed
+switch port on VLAN 20, to isolate it.
+
 Files: `networks.tf` (VLANs), `wlans.tf` (SSIDs), `firewall.tf` (zones and
 policies), `vpn.tf` (adopted WireGuard server), `existing.tf` (adopted main WLAN).
 
