@@ -6,6 +6,10 @@ terraform {
       source  = "ubiquiti-community/unifi"
       version = "~> 0.65"
     }
+    tls = {
+      source  = "hashicorp/tls"
+      version = "~> 4.0"
+    }
   }
 
   # State lives in a private Cloudflare R2 bucket, locked with a lockfile and

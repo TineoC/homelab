@@ -29,7 +29,7 @@ UDR7 ports 2 and 3 are unused and pinned to Guest: the gateway ignores
 `forward = "disabled"`, so they cannot be switched off.
 
 Files: `networks.tf` (VLANs), `wlans.tf` (SSIDs), `firewall.tf` (zones and
-policies), `vpn.tf` (adopted WireGuard server), `wan.tf` (adopted primary WAN, IPv6).
+policies), `vpn.tf` (adopted WireGuard server), `wan.tf` (adopted primary WAN, IPv6), `dns.tf` (local DNS records).
 
 WiFi passwords: `secrets.sops.yaml` is the source of truth; copies for sharing
 are in Bitwarden as `WiFi <SSID>`. To rotate one, `sops set` the new value and
@@ -78,6 +78,30 @@ Add a device in the UI (Settings > VPN > VPN Server > One-Click VPN > Add
 Client), then scan the QR code with the WireGuard app. The server key is
 UniFi-generated and pinned with `ignore_changes`, so `tofu apply` never
 rotates it.
+
+## Internal domain and TLS
+
+Office, TV and Homelab get `home.tineochristopher.com` through DHCP, and the
+gateway registers each client as `<hostname>.home.tineochristopher.com`. Guest
+gets no domain. Static names live in `dns.tf`, e.g. `unifi.home.tineochristopher.com`.
+
+The gateway's Let's Encrypt certificate is issued by UniFi OS itself, through
+Cloudflare DNS-01 (Control Plane > Console > Certificates). It uses the
+Cloudflare token `unifi-letsencrypt`: Zone Read and DNS Edit on
+tineochristopher.com only, stored in `secrets.sops.yaml` as
+`CLOUDFLARE_DNS_API_TOKEN`. The provider cannot configure this setting, so it
+is set in the UI. The `gateway_tls` check in `dns.tf` warns on every plan if
+`unifi.home.tineochristopher.com` serves an untrusted certificate or one that
+expires within 14 days.
+
+Linux laptop with Surfshark: Surfshark strips DNS from the Wi-Fi link, so send
+the home domain to the gateway with a global systemd-resolved routing domain:
+
+```sh
+sudo mkdir -p /etc/systemd/resolved.conf.d
+printf '[Resolve]\nDNS=10.0.10.1\nDomains=~home.tineochristopher.com\n' | sudo tee /etc/systemd/resolved.conf.d/home.conf
+sudo systemctl restart systemd-resolved
+```
 
 ## Secrets
 

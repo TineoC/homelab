@@ -1,6 +1,8 @@
 # VLAN plan. Default LAN (192.168.1.0/24, untagged) is managed in the UniFi UI:
 # the provider cannot round-trip its DHCP settings.
 locals {
+  domain = "home.tineochristopher.com"
+
   vlans = {
     office  = { name = "Office", vlan = 10, subnet = "10.0.10.1/24" }
     tv      = { name = "TV", vlan = 20, subnet = "10.0.20.1/24" }
@@ -17,6 +19,9 @@ resource "unifi_network" "vlan" {
   subnet = each.value.subnet
   # purpose left unset: guest is made a guest network by joining the Hotspot
   # zone (firewall.tf); setting it here fails on zone-based-firewall consoles.
+
+  # DHCP hands out the domain; the gateway registers <hostname>.<domain>.
+  domain_name = each.key == "guest" ? null : local.domain # guests don't get to resolve device names
 
   # mDNS so Office phones can discover the TV for casting.
   multicast_dns = contains(["office", "tv"], each.key)
