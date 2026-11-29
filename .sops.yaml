@@ -1,0 +1,5 @@
+# Recipients for SOPS-encrypted files. The age private key lives in Bitwarden
+# (item "homelab-age-key"); restore it to ~/.config/sops/age/keys.txt on a new device.
+creation_rules:
+  - path_regex: \.sops\.ya?ml$
+    age: age1v6cj75rwc64upq0ssr97pxgkjdwl7d5qgc5mzwlug4sp6t25g3csmajqwk

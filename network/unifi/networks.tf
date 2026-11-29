@@ -1,0 +1,28 @@
+# VLAN plan. Default LAN (192.168.1.0/24, untagged) lives in existing.tf.
+locals {
+  vlans = {
+    office  = { name = "Office", vlan = 10, subnet = "10.0.10.1/24" }
+    tv      = { name = "TV", vlan = 20, subnet = "10.0.20.1/24" }
+    guest   = { name = "Guest", vlan = 30, subnet = "10.0.30.1/24" }
+    homelab = { name = "Homelab", vlan = 40, subnet = "10.0.40.1/24" }
+  }
+}
+
+resource "unifi_network" "vlan" {
+  for_each = local.vlans
+
+  name   = each.value.name
+  vlan   = each.value.vlan
+  subnet = each.value.subnet
+  # purpose left unset: guest is made a guest network by joining the Hotspot
+  # zone (firewall.tf); setting it here fails on zone-based-firewall consoles.
+
+  # mDNS on TV so phones on Default can discover the TV for casting.
+  multicast_dns = each.key == "tv"
+
+  dhcp_server = {
+    enabled = true
+    start   = cidrhost(each.value.subnet, 6)
+    stop    = cidrhost(each.value.subnet, 254)
+  }
+}

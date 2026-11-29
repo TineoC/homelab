@@ -21,3 +21,9 @@ kubeconfig
 *.pem
 *.key
 id_rsa*
+
+# OpenTofu (state is encrypted and committed on purpose; see network/unifi/README.md)
+.terraform/
+*.tfplan
+*.tfstate.*backup
+*.tfstate.backup
