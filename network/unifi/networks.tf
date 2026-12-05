@@ -22,7 +22,7 @@ resource "unifi_network" "vlan" {
   # zone (firewall.tf); setting it here fails on zone-based-firewall consoles.
 
   # DHCP hands out the domain; the gateway registers <hostname>.<domain>.
-  domain_name = each.key == "guest" ? null : local.domain # guests don't get to resolve device names
+  domain_name = contains(["guest", "iot"], each.key) ? null : local.domain # guests and IoT don't need device names
 
   # mDNS so Office phones can discover the TV for casting.
   multicast_dns = contains(["office", "tv"], each.key)
