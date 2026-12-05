@@ -6,6 +6,11 @@ variable "wifi_guest_passphrase" {
   sensitive = true
 }
 
+variable "wifi_iot_passphrase" {
+  type      = string
+  sensitive = true
+}
+
 # RADIUS user name => password, from secrets.sops.yaml (TF_VAR_radius_passwords).
 # One user per device, so a lost device is revoked alone.
 variable "radius_passwords" {
@@ -79,6 +84,21 @@ resource "unifi_wlan" "guest" {
     support    = true
     transition = true
   }
+}
+
+# IoT (Roborock and friends): 2.4 GHz only, WPA2-PSK, PMF optional. Most
+# smart-home radios have no 5 GHz and no WPA3, and fail to join mixed SSIDs.
+resource "unifi_wlan" "iot" {
+  name                  = "Tineo-IoT"
+  security              = "wpapsk"
+  passphrase_wo         = var.wifi_iot_passphrase
+  passphrase_wo_version = 1
+  network_id            = unifi_network.vlan["iot"].id
+  user_group_id         = data.unifi_client_qos_rate.default.id
+  ap_group              = { ids = [data.unifi_ap_group.all.id], mode = "all" }
+  wlan_bands            = ["2g"]
+  pmf_mode              = "optional"
+  l2_isolation          = true # devices only talk to the cloud, not each other
 }
 
 moved {

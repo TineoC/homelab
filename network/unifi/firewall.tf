@@ -14,7 +14,7 @@ resource "unifi_firewall_zone" "hotspot" {
 }
 
 resource "unifi_firewall_zone" "custom" {
-  for_each = toset(["office", "tv", "homelab"])
+  for_each = toset(["office", "tv", "homelab", "iot"])
 
   name        = local.vlans[each.key].name
   network_ids = [unifi_network.vlan[each.key].id]
@@ -26,6 +26,7 @@ locals {
     office   = unifi_firewall_zone.custom["office"].id
     tv       = unifi_firewall_zone.custom["tv"].id
     homelab  = unifi_firewall_zone.custom["homelab"].id
+    iot      = unifi_firewall_zone.custom["iot"].id
   }
 
   # Explicit so intent is readable here, regardless of UniFi zone defaults.
@@ -43,6 +44,13 @@ locals {
     block_homelab_to_internal = { action = "BLOCK", from = "homelab", to = "internal" }
     allow_internal_to_tv      = { action = "ALLOW", from = "internal", to = "tv" }
     allow_internal_to_homelab = { action = "ALLOW", from = "internal", to = "homelab" }
+    # IoT (vacuum etc.): cloud-controlled, internet only. Office may reach it
+    # for local control; it reaches nothing internal.
+    allow_office_to_iot   = { action = "ALLOW", from = "office", to = "iot" }
+    block_iot_to_internal = { action = "BLOCK", from = "iot", to = "internal" }
+    block_iot_to_office   = { action = "BLOCK", from = "iot", to = "office" }
+    block_iot_to_tv       = { action = "BLOCK", from = "iot", to = "tv" }
+    block_iot_to_homelab  = { action = "BLOCK", from = "iot", to = "homelab" }
   }
 }
 
@@ -71,7 +79,7 @@ resource "unifi_firewall_policy" "zone" {
 # DNS, DHCP and NTP from the gateway and nothing else. Hotspot is locked down by
 # UniFi already.
 resource "unifi_firewall_policy" "gateway_allow" {
-  for_each = toset(["tv", "homelab"])
+  for_each = toset(["tv", "homelab", "iot"])
 
   name                 = "Allow ${title(each.key)} to gateway services"
   action               = "ALLOW"
@@ -94,7 +102,7 @@ resource "unifi_firewall_policy" "gateway_allow" {
 
 # ICMPv6 to the gateway: router/neighbor discovery. Without it SLAAC breaks.
 resource "unifi_firewall_policy" "gateway_icmpv6" {
-  for_each = toset(["tv", "homelab"])
+  for_each = toset(["tv", "homelab", "iot"])
 
   name                 = "Allow ${title(each.key)} ICMPv6 to gateway"
   action               = "ALLOW"
@@ -115,7 +123,7 @@ resource "unifi_firewall_policy" "gateway_icmpv6" {
 
 # Created after the allows so the controller indexes them first.
 resource "unifi_firewall_policy" "gateway_block" {
-  for_each   = toset(["tv", "homelab"])
+  for_each   = toset(["tv", "homelab", "iot"])
   depends_on = [unifi_firewall_policy.gateway_allow, unifi_firewall_policy.gateway_icmpv6]
 
   name       = "Block ${title(each.key)} to gateway"

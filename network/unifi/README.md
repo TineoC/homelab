@@ -7,9 +7,9 @@ Declarative config for the UniFi OS gateway at `192.168.1.1`, using the
 
 IPv6: the WAN (`wan.tf`) gets a prefix from Verizon Fios through DHCPv6 prefix
 delegation (currently `2600:4041:44c0:cf00::/56`). Each VLAN gets its own
-/64 by SLAAC: Office `cf00`, TV `cf01`, Guest `cf02`, Homelab `cf03`. The
+/64 by SLAAC: Office `cf00`, TV `cf01`, Guest `cf02`, Homelab `cf03`, IoT next free. The
 gateway picks the numbers. Default stays IPv4-only. Every firewall policy
-matches IPv4 and IPv6 (`ip_version = "BOTH"`). TV and Homelab may also send
+matches IPv4 and IPv6 (`ip_version = "BOTH"`). TV, Homelab and IoT may also send
 ICMPv6 to the gateway, which router discovery needs.
 
 | VLAN | Network | Subnet | WiFi | Zone | Access |
@@ -19,6 +19,7 @@ ICMPv6 to the gateway, which router discovery needs.
 | 20 | TV | 10.0.20.0/24 | none | TV | Internet. Internal and Office can reach it (mDNS on); it can't reach Internal, Office, Homelab or the gateway (DNS/DHCP/NTP only). |
 | 30 | Guest | 10.0.30.0/24 | Tineo-Guest | Hotspot | Internet only, client isolation, 50/20 Mbps. UDR7 ports 2-3 too. |
 | 40 | Homelab | 10.0.40.0/24 | none | Homelab | Internal and Office can manage it; it can't reach Internal, Office or the gateway (DNS/DHCP/NTP only). K8s nodes still on Default. |
+| 50 | IoT | 10.0.50.0/24 | Tineo-IoT (WPA2, 2.4 GHz only) | IoT | Internet only, client isolation. Office can reach it; it can't reach Internal, Office, TV, Homelab or the gateway (DNS/DHCP/NTP only). Roborock vacuum. |
 | VPN | One-Click VPN | 192.168.10.0/24 | WireGuard :51820 | Vpn | Remote access. Clients added in the UI. |
 
 The living room TV is wired via an unmanaged switch on router port 1, so it stays

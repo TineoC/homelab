@@ -8,6 +8,7 @@ locals {
     tv      = { name = "TV", vlan = 20, subnet = "10.0.20.1/24" }
     guest   = { name = "Guest", vlan = 30, subnet = "10.0.30.1/24" }
     homelab = { name = "Homelab", vlan = 40, subnet = "10.0.40.1/24" }
+    iot     = { name = "IoT", vlan = 50, subnet = "10.0.50.1/24" }
   }
 }
 
