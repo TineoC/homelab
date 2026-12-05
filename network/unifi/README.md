@@ -43,8 +43,8 @@ name to password). Connect with EAP method PEAP, phase 2 MSCHAPv2, the device's
 user name and password, and CA certificate "Do not validate" (the gateway uses
 a self-signed cert).
 
-- Add a device: add a key to the map, then `tofu apply`.
-- Revoke a device: remove its key, then `tofu apply`.
+- Add a device: `./radius-user.sh add <name>` (generates a password, applies, prints the login).
+- Revoke a device: `./radius-user.sh rm <name>`.
 
 ```sh
 sops -d --extract '["TF_VAR_radius_passwords"]' secrets.sops.yaml | jq .  # read
